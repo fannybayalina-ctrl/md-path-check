@@ -1,0 +1,61 @@
+name: Docsify documentation pilot
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/docsify-pilot.yml'
+      - 'md_path_check.py'
+      - 'test_md_path_check.py'
+
+permissions:
+  contents: read
+
+jobs:
+  docsify-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run checker unit tests
+        run: python3.12 -B -m unittest -v
+      - name: Scan Docsify v4.13.1 and verify detection
+        shell: bash
+        run: |
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          curl --fail --silent --show-error --location --max-time 45 \
+            https://codeload.github.com/docsifyjs/docsify/tar.gz/refs/tags/v4.13.1 \
+            -o "$work/docsify.tar.gz"
+          cd "$work"
+          echo 'f288d00a90a6569b8ad30105d97bdb6f70280b963b38b16da7c2785589513214  docsify.tar.gz' | sha256sum -c -
+          tar -xzf docsify.tar.gz
+          cd docsify-4.13.1
+          checker="$GITHUB_WORKSPACE/md_path_check.py"
+          count="$(find docs -name '*.md' -type f | wc -l | tr -d '[:space:]')"
+          test "$count" -eq 24
+          printf 'Scanning %s Markdown files\n' "$count"
+
+          cat > "$work/expected.txt" <<'EOF'
+          docs/_sidebar.md:28: awesome.md
+          docs/_sidebar.md:29: changelog.md
+          docs/configuration.md:161: themes
+          docs/custom-navbar.md:75: plugins
+          docs/emoji.md:3: configuration
+          docs/plugins.md:206: awesome
+          docs/write-a-plugin.md:195: configuration
+          EOF
+          status=0
+          python3.12 -B "$checker" docs > "$work/actual.txt" || status=$?
+          cat "$work/actual.txt"
+          test "$status" -eq 1
+          diff -u "$work/expected.txt" "$work/actual.txt"
+
+          # Remove a known target in the temporary copy to verify a new break is reported.
+          mv docs/quickstart.md "$work/quickstart.md"
+          status=0
+          python3.12 -B "$checker" docs > "$work/negative-control.txt" || status=$?
+          test "$status" -eq 1
+          grep -Fx 'docs/_sidebar.md:3: quickstart.md' "$work/negative-control.txt"
