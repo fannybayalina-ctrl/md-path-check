@@ -37,3 +37,14 @@ class LinkCheckTests(unittest.TestCase):
         result = self.check(r"\[Example](missing.md)" + "\n![Diagram](missing.png)\n")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stdout.strip(), "README.md:2: missing.png")
+
+    def test_checks_single_line_reference_definitions(self):
+        result = self.check(
+            "[Guide][manual]\n\n"
+            "[manual]: missing.md#start \"Guide\"\n"
+            "[known]: <real file.md> 'Valid path'\n"
+            "[web]: https://example.com/\n"
+            "```markdown\n[example]: ignored.md\n```\n"
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout.strip(), "README.md:3: missing.md")

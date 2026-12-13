@@ -1,6 +1,7 @@
 """Check common inline Markdown links and image paths on disk."""
 
 import argparse
+from itertools import chain
 import re
 import sys
 from pathlib import Path
@@ -9,6 +10,10 @@ from urllib.parse import unquote, urlsplit
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 LINK = re.compile(r'(?<!\\)\[[^\]\n]*\]\(\s*(?:<([^<>]+)>|([^\s()]+))(?:\s+"[^"]*")?\s*\)')
+REFERENCE = re.compile(
+    r"""^ {0,3}\[(?!\^)[^\[\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))"""
+    r"""(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$"""
+)
 
 
 def missing_paths(document):
@@ -23,7 +28,9 @@ def missing_paths(document):
             fence = marker[1]
             continue
 
-        for match in LINK.finditer(INLINE_CODE.sub("", line)):
+        references = REFERENCE.finditer(line)
+        inline_links = LINK.finditer(INLINE_CODE.sub("", line))
+        for match in chain(references, inline_links):
             destination = match[1] or match[2]
             if destination.startswith(("/", "#")):
                 continue
